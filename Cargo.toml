@@ -1,0 +1,37 @@
+[package]
+name = "e"
+version = "0.1.0"
+edition = "2021"
+description = "A simple GPU 3D game engine in Rust, built on wgpu + winit"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "e"
+path = "src/lib.rs"
+
+[dependencies]
+winit = "0.30"
+wgpu = "22"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+log = "0.4"
+env_logger = "0.11"
+egui = "0.29"
+egui-wgpu = { version = "0.29", features = ["winit"] }
+egui-winit = "0.29"
+
+[[example]]
+name = "cube"
+path = "games/cube.rs"
+
+[[example]]
+name = "scene"
+path = "games/scene.rs"
+
+[[example]]
+name = "hex"
+path = "games/hex.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
