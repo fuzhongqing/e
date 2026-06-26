@@ -1,5 +1,7 @@
 //! Hex map demo: an **8 × 7 rectangular hex map** with a movable cursor.
 //!
+//! No `Scene` type — the Game struct owns everything explicitly.
+//!
 //!   Arrow keys      — orbit the camera
 //!   W/A/S/D + Q/E   — move the cursor to one of the 6 neighbor hexes
 //!   Esc             — quit
@@ -10,7 +12,12 @@ const COLS: i32 = 8;
 const ROWS: i32 = 7;
 
 struct HexDemo {
-    scene: Scene,
+    objects: Vec<GameObject>,
+    camera: Camera,
+    ambient: f32,
+    lights: Vec<DirectionalLight>,
+    clear_color: Color,
+
     layout: HexLayout,
     cursor: HexCoord,
     yaw: f32,
@@ -21,7 +28,11 @@ struct HexDemo {
 impl HexDemo {
     fn new() -> Self {
         Self {
-            scene: Scene::new(),
+            objects: Vec::new(),
+            camera: Camera::default(),
+            ambient: 0.30,
+            lights: vec![DirectionalLight::sun()],
+            clear_color: Color::rgb(20, 26, 40),
             layout: HexLayout::pointy_top(0.55),
             cursor: HexCoord::ZERO,
             yaw: 0.6,
@@ -29,13 +40,16 @@ impl HexDemo {
             radius: 8.5,
         }
     }
+
+    /// Find the cursor pillar GameObject by name.
+    fn find_cursor(&mut self) -> Option<&mut GameObject> {
+        self.objects.iter_mut().find(|go| go.name == "cursor")
+    }
 }
 
 impl Game for HexDemo {
     fn init(&mut self, ctx: &mut Context) {
         // Center the rectangle at world origin so the camera can orbit it nicely.
-        // First pass: compute the centroid of all hex world positions, then
-        // shift the layout origin by -centroid.
         let mut sum_x = 0.0f32;
         let mut sum_z = 0.0f32;
         let mut count = 0u32;
@@ -49,10 +63,8 @@ impl Game for HexDemo {
         let cz = sum_z / count as f32;
         self.layout = self.layout.with_origin(Vec3::new(-cx, 0.0, -cz));
 
-        // Start the cursor at the hex closest to the (now centered) world origin.
         self.cursor = self.layout.world_to_hex(Vec3::ZERO);
 
-        // Build the tiles.
         let tile_size = self.layout.size;
         let tile_height = 0.12;
         let hex_mesh = Mesh::hex(
@@ -65,30 +77,22 @@ impl Game for HexDemo {
 
         for coord in self.layout.rectangle(COLS, ROWS) {
             let world = self.layout.hex_to_world(coord);
-            // Checkerboard pattern using axial-parity for visual structure.
             let parity = (coord.q + coord.r * 2).rem_euclid(2);
             let color = if parity == 0 {
-                Color::rgb(190, 190, 195)  // medium-light gray
+                Color::rgb(190, 190, 195)
             } else {
-                Color::rgb(40, 40, 45)     // near black
+                Color::rgb(40, 40, 45)
             };
-            self.scene.spawn(
+            self.objects.push(
                 GameObject::new(format!("tile_{}_{}", coord.q, coord.r))
                     .at(world)
                     .add(MeshRenderer::new(hex_mesh.clone(), Material::new(color))),
             );
         }
 
-        // Cursor pillar — spins slowly above whichever hex it's on.
-        let pillar_mesh = Mesh::cylinder(
-            &ctx.gpu,
-            tile_size * 0.30,
-            0.70,
-            24,
-            Color::WHITE,
-        );
+        let pillar_mesh = Mesh::cylinder(&ctx.gpu, tile_size * 0.30, 0.70, 24, Color::WHITE);
         let cursor_world = self.layout.hex_to_world(self.cursor);
-        self.scene.spawn(
+        self.objects.push(
             GameObject::new("cursor")
                 .at(Vec3::new(
                     cursor_world.x,
@@ -101,19 +105,15 @@ impl Game for HexDemo {
                 ))
                 .add(Spinner::around_y(2.0)),
         );
-
-        self.scene.ambient = 0.30;
     }
 
     fn update(&mut self, ctx: &mut Context) {
         let dt = ctx.time.delta_seconds().min(1.0 / 30.0);
 
-        // Camera orbit — arrow keys so WASD stays free for hex movement.
         self.yaw += ctx.input.axis(Key::Left, Key::Right) * 1.4 * dt;
         self.pitch = (self.pitch + ctx.input.axis(Key::Down, Key::Up) * 1.0 * dt)
             .clamp(0.1, 1.4);
 
-        // Hex movement — six directions, matching HexCoord::NEIGHBORS order.
         let step = if ctx.input.key_pressed(Key::D)      { Some(0) }
         else if  ctx.input.key_pressed(Key::E)           { Some(1) }
         else if  ctx.input.key_pressed(Key::Q)           { Some(2) }
@@ -124,18 +124,20 @@ impl Game for HexDemo {
 
         if let Some(dir) = step {
             let next = self.cursor.neighbor(dir);
-            // Clamp to the 8×7 rectangle — refuse moves that would leave the map.
             if self.layout.rectangle_contains(next, COLS, ROWS) {
                 self.cursor = next;
                 let world = self.layout.hex_to_world(self.cursor);
-                if let Some(cursor) = self.scene.find_mut("cursor") {
+                if let Some(cursor) = self.find_cursor() {
                     let cur_y = cursor.transform().position.y;
                     cursor.transform_mut().position = Vec3::new(world.x, cur_y, world.z);
                 }
             }
         }
 
-        self.scene.update(ctx);
+        // Drive every Component's update on every enabled GameObject.
+        for go in &mut self.objects {
+            go.update(ctx);
+        }
 
         ctx.title = format!(
             "Hex map {}×{} — arrows orbit, WASD/QE move  |  hex({}, {})  |  {:.0} fps",
@@ -161,7 +163,7 @@ impl Game for HexDemo {
                 if ui.button("Reset to (0, 0)").clicked() {
                     self.cursor = HexCoord::ZERO;
                     let world = self.layout.hex_to_world(self.cursor);
-                    if let Some(cursor) = self.scene.find_mut("cursor") {
+                    if let Some(cursor) = self.find_cursor() {
                         let y = cursor.transform().position.y;
                         cursor.transform_mut().position = Vec3::new(world.x, y, world.z);
                     }
@@ -171,28 +173,33 @@ impl Game for HexDemo {
                 ui.heading("Camera");
                 ui.add(egui::Slider::new(&mut self.radius, 4.0..=20.0).text("zoom"));
                 ui.add(
-                    egui::Slider::new(&mut self.pitch, 0.1..=1.4)
-                        .text("pitch (rad)"),
+                    egui::Slider::new(&mut self.pitch, 0.1..=1.4).text("pitch (rad)"),
                 );
 
                 ui.separator();
-                ui.heading("Scene");
-                ui.add(
-                    egui::Slider::new(&mut self.scene.ambient, 0.0..=1.0)
-                        .text("ambient"),
-                );
+                ui.heading("Lighting");
+                ui.add(egui::Slider::new(&mut self.ambient, 0.0..=1.0).text("ambient"));
             });
     }
 
     fn draw(&mut self, r: &mut Renderer, _ctx: &Context) {
-        self.scene.camera = Camera::orbit(
-            Vec3::ZERO,
-            self.yaw,
-            self.pitch,
-            self.radius,
-            1.0,
-        );
-        self.scene.draw(r);
+        self.camera = Camera::orbit(Vec3::ZERO, self.yaw, self.pitch, self.radius, 1.0);
+
+        r.clear(self.clear_color);
+        let mut cam = self.camera;
+        cam.aspect = r.aspect();
+        r.set_camera(cam);
+        r.set_ambient(self.ambient);
+        r.set_lights(&self.lights);
+
+        for go in &self.objects {
+            if !go.enabled {
+                continue;
+            }
+            if let Some(mr) = go.get::<MeshRenderer>() {
+                r.draw_mesh_with(&mr.mesh, go.transform().matrix(), &mr.material);
+            }
+        }
     }
 }
 

@@ -1,9 +1,5 @@
-//! Scene demo built with the Unity-style GameObject + Component API.
-//!
-//! Engine vs game split:
-//! - **Engine** (`Scene::draw`) handles clear/camera/lights/object rendering.
-//! - **Game** (this file) handles input → camera state, scene authoring,
-//!   game-specific behaviors. Its `draw()` is one line.
+//! GameObject + Component demo. No `Scene` type — the Game struct owns
+//! everything explicitly: the object list, the camera, the lights, etc.
 //!
 //!   A/D — orbit yaw       W/S — orbit pitch
 //!   Q/E — zoom            Space — toggle pause (freezes behaviors)
@@ -12,7 +8,14 @@
 use e::prelude::*;
 
 struct Game3D {
-    scene: Scene,
+    // Render configuration — used to live on a `Scene` field. Now first-class
+    // state on the Game itself.
+    objects: Vec<GameObject>,
+    camera: Camera,
+    ambient: f32,
+    lights: Vec<DirectionalLight>,
+    clear_color: Color,
+
     yaw: f32,
     pitch: f32,
     radius: f32,
@@ -22,7 +25,11 @@ struct Game3D {
 impl Game3D {
     fn new() -> Self {
         Self {
-            scene: Scene::new(),     // default camera + sun light + dark-blue clear
+            objects: Vec::new(),
+            camera: Camera::default(),
+            ambient: 0.20,
+            lights: vec![DirectionalLight::sun()],
+            clear_color: Color::rgb(20, 26, 40),
             yaw: 0.7,
             pitch: 0.55,
             radius: 9.0,
@@ -33,19 +40,14 @@ impl Game3D {
 
 impl Game for Game3D {
     fn init(&mut self, ctx: &mut Context) {
-        // ── Scene-level configuration: clear color, ambient, lights, camera. ──
-        // The default sun light is fine; add a cooler fill light for depth.
-        self.scene.ambient = 0.20;
-        self.scene.add_light(DirectionalLight::new(
+        // Add a cooler fill light on top of the default sun.
+        self.lights.push(DirectionalLight::new(
             Vec3::new(0.4, -0.3, 0.6),
             Color::rgb(150, 180, 220),
             0.45,
         ));
+        self.camera.fov_y = 55.0_f32.to_radians();
 
-        // Tighten the default camera to our orbit target.
-        self.scene.camera.fov_y = 55.0_f32.to_radians();
-
-        // ── Author the scene: meshes + GameObjects. ───────────────────────
         let cube_mesh = Mesh::cube(&ctx.gpu);
         let sphere_mesh = Mesh::sphere(&ctx.gpu, 0.6, 24, 16, Color::WHITE);
         let capsule_mesh = Mesh::capsule(&ctx.gpu, 0.4, 0.8, 20, 8, Color::WHITE);
@@ -59,28 +61,26 @@ impl Game for Game3D {
             Color::rgb(60, 70, 90),
         );
 
-        self.scene.spawn(
+        self.objects.push(
             GameObject::new("floor")
                 .add(MeshRenderer::new(floor_mesh, Material::WHITE)),
         );
-        self.scene.spawn(
+        self.objects.push(
             GameObject::new("cube")
                 .at(ring_pos(0.0, 2.6, 0.5))
                 .add(MeshRenderer::new(cube_mesh, Material::WHITE))
                 .add(Spinner::new(Vec3::new(0.4, 0.8, 0.0))),
         );
-        self.scene.spawn(
+        self.objects.push(
             GameObject::new("sphere")
                 .at(ring_pos(72.0, 2.6, 0.6))
                 .add(MeshRenderer::new(
                     sphere_mesh,
                     Material::new(Color::rgb(220, 80, 100)),
                 ))
-                // No `base_y` argument — Bobber captures it from the spawn
-                // position in its `start` callback.
                 .add(Bobber::new(0.25, 0.6)),
         );
-        self.scene.spawn(
+        self.objects.push(
             GameObject::new("capsule")
                 .at(ring_pos(144.0, 2.6, 0.8))
                 .add(MeshRenderer::new(
@@ -89,7 +89,7 @@ impl Game for Game3D {
                 ))
                 .add(Spinner::new(Vec3::new(0.0, 0.0, 0.7))),
         );
-        self.scene.spawn(
+        self.objects.push(
             GameObject::new("cylinder")
                 .at(ring_pos(216.0, 2.6, 0.6))
                 .add(MeshRenderer::new(
@@ -100,7 +100,7 @@ impl Game for Game3D {
                     t.rotation.y += 0.5 * ctx.time.delta_seconds();
                 })),
         );
-        self.scene.spawn(
+        self.objects.push(
             GameObject::new("pyramid")
                 .at(ring_pos(288.0, 2.6, 0.0))
                 .rotation(Vec3::new(0.0, 0.35, 0.0))
@@ -114,40 +114,55 @@ impl Game for Game3D {
     fn update(&mut self, ctx: &mut Context) {
         let dt = ctx.time.delta_seconds().min(1.0 / 30.0);
 
-        // ── Game-specific input: orbit camera control. ────────────────────
+        // Orbit-camera input.
         self.yaw += ctx.input.axis(Key::A, Key::D) * 1.4 * dt;
         self.pitch = (self.pitch + ctx.input.axis(Key::S, Key::W) * 1.1 * dt).clamp(-1.2, 1.4);
         self.radius = (self.radius + ctx.input.axis(Key::E, Key::Q) * 4.0 * dt).clamp(3.5, 22.0);
 
-        // Push camera state into the scene. Aspect will be corrected in draw().
-        self.scene.camera = Camera::orbit(
+        self.camera = Camera::orbit(
             Vec3::new(0.0, 0.6, 0.0),
             self.yaw,
             self.pitch,
             self.radius,
             1.0,
         );
-        self.scene.camera.fov_y = 55.0_f32.to_radians();
+        self.camera.fov_y = 55.0_f32.to_radians();
 
         if ctx.input.key_pressed(Key::Space) {
             self.paused = !self.paused;
         }
         if !self.paused {
-            // Engine-side bookkeeping — drives every Component::update.
-            self.scene.update(ctx);
+            // Drive every Component's update on every enabled object.
+            for go in &mut self.objects {
+                go.update(ctx);
+            }
         }
 
         ctx.title = format!(
             "Scene — A/D yaw, W/S pitch, Q/E zoom, Space pause  |  {} GOs  |  {:.0} fps",
-            self.scene.len(),
+            self.objects.len(),
             ctx.time.fps()
         );
     }
 
     fn draw(&mut self, r: &mut Renderer, _ctx: &Context) {
-        // One line: the Scene knows the camera, the lights, the clear color, and
-        // every renderable GameObject. It walks all of them and emits draw calls.
-        self.scene.draw(r);
+        // Renderer configuration — the work `Scene::draw` used to do.
+        r.clear(self.clear_color);
+        let mut cam = self.camera;
+        cam.aspect = r.aspect();
+        r.set_camera(cam);
+        r.set_ambient(self.ambient);
+        r.set_lights(&self.lights);
+
+        // Walk all enabled MeshRenderers.
+        for go in &self.objects {
+            if !go.enabled {
+                continue;
+            }
+            if let Some(mr) = go.get::<MeshRenderer>() {
+                r.draw_mesh_with(&mr.mesh, go.transform().matrix(), &mr.material);
+            }
+        }
     }
 }
 

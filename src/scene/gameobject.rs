@@ -113,14 +113,16 @@ impl GameObject {
 
     // ── Engine internals ────────────────────────────────────────────────
 
-    /// Called by [`super::Scene::update`]. Take the Transform out so other
-    /// components can borrow it mutably, then for each component:
+    /// Run one tick of this GameObject's components. Called by user code
+    /// (typically in `Game::update`) to advance behavior. Takes the Transform
+    /// out of the component map so the rest can borrow it mutably, then for
+    /// each component:
     ///
     /// 1. If we've never seen it before, fire `start(transform)`.
     /// 2. Always fire `update(ctx, transform)`.
     ///
     /// Finally put the Transform back.
-    pub(crate) fn run_update(&mut self, ctx: &Context) {
+    pub fn update(&mut self, ctx: &Context) {
         if !self.enabled {
             return;
         }

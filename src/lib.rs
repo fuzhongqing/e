@@ -26,7 +26,7 @@ pub use crate::core::{Context, Engine, EngineConfig, EngineError, EngineResult, 
 pub use crate::gfx::{Camera, Color, DirectionalLight, Gpu, Material, Mesh, Renderer, Vertex};
 pub use crate::hex::{HexCoord, HexLayout, HexOrientation};
 pub use crate::math::{Mat4, Rect, Vec2, Vec3, Vec4};
-pub use crate::scene::{Bobber, Component, GameObject, MeshRenderer, Scene, Script, Spinner, Transform};
+pub use crate::scene::{Bobber, Component, GameObject, MeshRenderer, Script, Spinner, Transform};
 
 pub mod prelude {
     //! Re-exports for `use e::prelude::*;`
@@ -35,7 +35,7 @@ pub mod prelude {
     pub use crate::hex::{HexCoord, HexLayout, HexOrientation};
     pub use crate::math::{Mat4, Rect, Vec2, Vec3, Vec4};
     pub use crate::scene::{
-        Bobber, Component, GameObject, MeshRenderer, Scene, Script, Spinner, Transform,
+        Bobber, Component, GameObject, MeshRenderer, Script, Spinner, Transform,
     };
     pub use ::egui;
 }
