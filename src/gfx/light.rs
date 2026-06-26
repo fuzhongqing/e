@@ -1,6 +1,6 @@
 //! Directional light: parallel rays from a fixed direction, with an RGB color
 //! and a scalar intensity. Ambient is **not** a property of an individual light
-//! — it is scene-wide, owned by [`crate::scene::Scene`].
+//! — it is scene-wide; the host `Game` typically holds it as its own field.
 
 use crate::gfx::Color;
 use crate::math::Vec3;

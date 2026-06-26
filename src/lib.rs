@@ -4,7 +4,7 @@
 //! - [`core`]  — engine runtime (window, event loop, input, time).
 //! - [`gfx`]   — graphics (GPU wrapper, renderer, meshes, camera, light, color, material).
 //! - [`math`]  — vector/matrix/rect primitives.
-//! - [`scene`] — Unity-style GameObject/Component system on top of `gfx`.
+//! - [`object` — Unity-style GameObject/Component system on top of `gfx`.
 //! - [`hex`]   — hexagonal grid coordinates and layout.
 //!
 //! Re-exports the [`egui`](::egui) crate for immediate-mode UI; access via
@@ -16,7 +16,7 @@ pub mod core;
 pub mod gfx;
 pub mod hex;
 pub mod math;
-pub mod scene;
+pub mod object;
 
 // Re-export the egui crate so users don't have to list it as a separate
 // dependency. Reach `e::egui::Context`, `e::egui::Window`, etc.
@@ -26,7 +26,7 @@ pub use crate::core::{Context, Engine, EngineConfig, EngineError, EngineResult, 
 pub use crate::gfx::{Camera, Color, DirectionalLight, Gpu, Material, Mesh, Renderer, Vertex};
 pub use crate::hex::{HexCoord, HexLayout, HexOrientation};
 pub use crate::math::{Mat4, Rect, Vec2, Vec3, Vec4};
-pub use crate::scene::{Bobber, Component, GameObject, MeshRenderer, Script, Spinner, Transform};
+pub use crate::object::{Bobber, Component, GameObject, MeshRenderer, Script, Spinner, Transform};
 
 pub mod prelude {
     //! Re-exports for `use e::prelude::*;`
@@ -34,7 +34,7 @@ pub mod prelude {
     pub use crate::gfx::{Camera, Color, DirectionalLight, Gpu, Material, Mesh, Renderer, Vertex};
     pub use crate::hex::{HexCoord, HexLayout, HexOrientation};
     pub use crate::math::{Mat4, Rect, Vec2, Vec3, Vec4};
-    pub use crate::scene::{
+    pub use crate::object::{
         Bobber, Component, GameObject, MeshRenderer, Script, Spinner, Transform,
     };
     pub use ::egui;

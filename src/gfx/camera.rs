@@ -20,7 +20,7 @@ impl Camera {
             position,
             target,
             up: Vec3::Y,
-            fov_y: 60.0_f32.to_radians(),
+            fov_y: 45.0_f32.to_radians(),
             aspect,
             near: 0.1,
             far: 100.0,
@@ -53,8 +53,8 @@ impl Camera {
 
 impl Default for Camera {
     /// A sensible starting camera at `(0, 1.5, 5)` looking at the origin.
-    /// `aspect = 1.0` is a placeholder; the real aspect is set by
-    /// [`crate::scene::Scene::draw`] each frame from the framebuffer.
+    /// `aspect = 1.0` is a placeholder; the real aspect should be set each
+    /// frame by the host `Game::draw` from the framebuffer.
     fn default() -> Self {
         Self::new(Vec3::new(0.0, 1.5, 5.0), Vec3::ZERO, 1.0)
     }
